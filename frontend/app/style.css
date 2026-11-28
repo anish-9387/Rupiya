@@ -135,6 +135,7 @@ nav button {
   gap: 13px;
   padding: 12px 13px;
   font-size: 0.94em;
+  text-align: left;
 }
 nav button.active {
   background: #f9eadb;
@@ -639,4 +640,94 @@ footer span {
   * {
     scroll-behavior: auto !important;
   }
+}
+
+/* Voice assistant */
+.mic {
+  min-height: 64px;
+  padding: 1rem 1.6rem;
+  border-radius: 999px;
+  font-size: 1.1em;
+}
+.mic svg {
+  width: 1.5em;
+  height: 1.5em;
+}
+.mic[aria-pressed="true"] {
+  background: #193c3a;
+}
+.who {
+  font-size: 1.15em;
+  font-weight: 650;
+  color: inherit;
+  margin: 8px 0 0;
+}
+.who small {
+  display: inline;
+  font-weight: 400;
+}
+.entries {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 12px;
+}
+.entries li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #dfe2d6;
+}
+.entries strong {
+  font: 600 1.5em "PT Serif", Georgia, serif;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.entries .closing {
+  border-bottom: 0;
+}
+.entries .closing strong {
+  font-size: 1.9em;
+  color: #904019;
+}
+.answer {
+  font-size: 1.15em;
+  color: inherit;
+}
+.saved {
+  background: #e4eee6;
+  color: #24503c;
+  font-weight: 600;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+/* Khata */
+.balance b {
+  font: 600 1.6em "PT Serif", Georgia, serif;
+  color: #1b3032;
+}
+/* Reconciliation */
+.statement .pill {
+  display: inline-block;
+  margin: 0 6px 10px 0;
+}
+.pill.high {
+  background: #e4eee6;
+  color: #24503c;
+}
+.pill.limited {
+  background: #fae9dd;
+  color: #984828;
+}
+textarea.tall {
+  min-height: 180px;
+}
+
+.notice {
+  background: #f5edcf;
+  color: #5c4a1c;
+  padding: 10px 12px;
+  border-radius: 8px;
 }

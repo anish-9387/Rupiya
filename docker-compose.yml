@@ -21,6 +21,8 @@ services:
       PGDATABASE: rupiya
       RUPIYA_BIND: 0.0.0.0
       PORT: 3000
+      # Optional. Empty keeps the built-in rules only (Hindi and English).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:

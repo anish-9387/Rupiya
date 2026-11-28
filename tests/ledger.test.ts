@@ -1,92 +1,122 @@
-import { describe, it, expect } from "vitest";
-import { parseMoney, change, day, type Activity } from "../shared/ledger";
-import { summarize } from "../backend/ledger";
-import { parser } from "../backend/parser";
-import { readCsv, suggestions } from "../backend/reconciliation";
-const people = [
-  { id: "a", name: "Ayush", detail: "Market Road" },
-  { id: "b", name: "Ramesh", detail: "Temple Lane" },
-  { id: "c", name: "Ramesh", detail: "Station Road" },
-];
-const row: Activity = {
-  id: "1",
-  customer: "a",
-  name: "Ayush",
-  kind: "credit",
-  paise: 50000,
-  method: null,
-  occurred: "2026-01-01T20:00:00Z",
-  reference: null,
-  reverses: null,
-  reason: null,
-};
-const b = summarize(people, [row]);
-describe("ledger", () => {
+import { describe, expect, it } from "vitest";
+import {
+  balanceAfter,
+  change,
+  khata,
+  summarize,
+} from "../backend/domain/ledger";
+import { parseMoney, rupees } from "../shared/money";
+import { day, daysAgo } from "../shared/time";
+import {
+  entry,
+  LATE_EVENING_UTC,
+  people,
+  THAT_DAY_IN_INDIA,
+} from "./fixtures";
+
+describe("money", () => {
+  it.each(["0", "0.00", "-1", "2.002", "1e4", "Infinity", "", "100000000"])(
+    "rejects invalid amount %s",
+    (input) => expect(() => parseMoney(input)).toThrow(),
+  );
+
+  it("converts rupees to integer paise without rounding", () => {
+    expect(parseMoney("0.09")).toBe(9);
+    expect(parseMoney("19.9")).toBe(1990);
+    expect(parseMoney("99999999.99")).toBe(9999999999);
+    expect(rupees(40000)).toBe("₹400");
+    expect(rupees(1050)).toBe("₹10.50");
+  });
+});
+
+describe("India Standard Time", () => {
+  it("places a late-evening UTC instant on the next Indian day", () => {
+    expect(day(LATE_EVENING_UTC)).toBe(THAT_DAY_IN_INDIA);
+    expect(daysAgo(1, new Date(LATE_EVENING_UTC))).toBe("2026-01-01");
+  });
+});
+
+describe("customer balance", () => {
   it.each([
     [200, 400],
     [300, 300],
-  ])("calculates a ₹%s partial payment", (paid, due) => {
-    const r = parser.interpret(
-      "Ayush ka 500 rupaye baaki tha, aaj " +
-        paid +
-        " UPI se diya aur 100 ka samaan udhaar le gaya.",
-      b,
-    );
+  ])("₹500 due, pays ₹%s, takes ₹100 more → ₹%s", (paid, due) => {
     expect(
-      "entries" in r &&
-        50000 + r.entries.reduce((sum, e) => sum + change(e), 0),
+      balanceAfter(50000, [
+        { kind: "payment", paise: paid * 100, method: "upi" },
+        { kind: "credit", paise: 10000, method: null },
+      ]),
     ).toBe(due * 100);
   });
-  it("keeps advances and expenses separate from sales", () => {
-    const result = summarize(
+
+  it("only credit and payments move what a customer owes", () => {
+    expect(change({ kind: "credit", paise: 5 })).toBe(5);
+    expect(change({ kind: "payment", paise: 5 })).toBe(-5);
+    expect(change({ kind: "sale", paise: 5 })).toBe(0);
+    expect(change({ kind: "expense", paise: 5 })).toBe(0);
+  });
+
+  it("lets a payment larger than the dues become an advance", () => {
+    const book = summarize(people, [
+      entry(),
+      entry({ kind: "payment", method: "cash", paise: 80000 }),
+    ]);
+    expect(book.customers[0].balance).toBe(-30000);
+    expect(book.totals.outstanding).toBe(0);
+  });
+
+  it("cancels an entry through its reversal instead of editing it", () => {
+    const original = entry({ kind: "payment", method: "upi", paise: 20000 });
+    const reversal = entry({ ...original, id: "r", reverses: original.id });
+    const book = summarize(
+      people,
+      [reversal, original, entry()],
+      THAT_DAY_IN_INDIA,
+    );
+    expect(book.customers[0].balance).toBe(50000);
+    expect(book.totals.collections).toBe(0);
+    expect(book.activity).toHaveLength(3);
+  });
+});
+
+describe("daily totals", () => {
+  it("keeps sales, collections and expenses apart", () => {
+    const { totals } = summarize(
       people,
       [
-        row,
-        { ...row, kind: "payment", method: "cash", paise: 80000 },
-        { ...row, kind: "expense", method: "cash", paise: 20000 },
+        entry(),
+        entry({ kind: "payment", method: "cash", paise: 80000 }),
+        entry({ kind: "sale", method: "upi", paise: 12000, customer: null }),
+        entry({ kind: "expense", method: "cash", paise: 20000, customer: null }),
       ],
-      day(row.occurred),
+      THAT_DAY_IN_INDIA,
     );
-    expect(result.customers[0].balance).toBe(-30000);
-    expect(result.totals).toEqual({
-      sales: 50000,
-      collections: 80000,
+    expect(totals).toEqual({
+      sales: 62000,
+      collections: 92000,
       expenses: 20000,
       outstanding: 0,
     });
   });
-  it("requires distinct identities and clear amounts", () => {
-    expect(parser.interpret("Ramesh ne 300 cash diye.", b)).toMatchObject({
-      choices: [people[1], people[2]],
-    });
-    expect(
-      parser.interpret("Ayush ne around 300 cash diye.", b),
-    ).toHaveProperty("question");
-    expect(parser.interpret("yes", b)).toHaveProperty("question");
+
+  it("counts only entries dated today in India", () => {
+    const { totals, customers } = summarize(people, [entry()], "2026-01-03");
+    expect(totals.sales).toBe(0);
+    expect(customers[0].balance).toBe(50000);
+    expect(totals.outstanding).toBe(50000);
   });
-  it.each(["0", "-1", "2.002", "1e4", "Infinity", "", "100000000"])(
-    "rejects invalid amount %s",
-    (input) => expect(() => parseMoney(input)).toThrow(),
-  );
-  it("handles paise and IST midnight", () => {
-    expect(parseMoney("0.09")).toBe(9);
-    expect(day(row.occurred)).toBe("2026-01-02");
-  });
-  it("classifies statement candidates without posting", () => {
-    const rows = readCsv(
-      "date,amount,reference,customer\n2026-01-02,500,A,Ayush\n2026-01-02,30,X,B\n2026-01-02,40,Y,C\n2026-01-02,40,Y,C",
-    );
-    expect(
-      suggestions(
-        rows.map(({original}, i) => ({ id: String(i), original })),
-        [{ ...row, kind: "payment", method: "upi", reference: "A" }],
-        [],
-      ).map((r) => r.status),
-    ).toEqual([
-      "Suggested match",
-      "Unmatched",
-      "Possible duplicate",
-      "Possible duplicate",
+});
+
+describe("khata", () => {
+  it("lists one customer oldest first with the balance after each line", () => {
+    const newestFirst = [
+      entry({ kind: "credit", paise: 10000 }),
+      entry({ kind: "payment", method: "upi", paise: 20000 }),
+      entry({ customer: "b", name: "Ramesh", paise: 999 }),
+      entry({ kind: "credit", paise: 50000 }),
+    ];
+    expect(khata(newestFirst, "a").map((line) => line.balance)).toEqual([
+      50000, 30000, 40000,
     ]);
   });
 });

@@ -2,63 +2,140 @@
 
 Your earnings, in your own words.
 
-Rupiya is a single-shop demo ledger for recording sales, collecting udhaar and reviewing UPI statement rows. Each browser receives its own fictional shop. The demo starts with Ayush owing ₹500, two customers named Ramesh, and a ₹450 UPI receipt from Meena.
+Rupiya is a prototype voice-led ledger for small shops: say what happened, hear it read back, confirm, and it is in the khata. It records credit sales (udhaar), payments, counter sales and expenses, keeps each customer's balance, and helps compare a UPI statement with the ledger.
+
+Everything in it is sample data. Each browser gets its own fictional shop, seeded with Ayush owing ₹500, two customers both named Ramesh, and a ₹450 UPI payment from Meena. There is no bank or payment-provider connection of any kind.
 
 ## Start with Docker
 
-Install Docker Engine or Docker Desktop with Compose v2 and run this command in the repository root.
+You need Docker Engine or Docker Desktop with Compose v2.
 
 ```sh
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. The application serves the Next.js production export and the Express API on the same origin. PostgreSQL stays on the internal Compose network. The application waits for database health, applies versioned migrations, and seeds a merchant when the browser first requests a session. No API key or .env file is needed.
+Open **http://localhost:3000**. No `.env` file and no API key are needed.
 
-| Setting | Default | Purpose |
+Compose starts PostgreSQL, waits for it to be healthy, then starts the app, which applies the migrations in `database/migrations` before listening. The app serves both the interface and the API on port 3000; PostgreSQL is reachable only inside the Compose network. A shop is seeded the first time a browser opens the page.
+
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| PORT | 3000 | Host port in Compose, listening port when running Node directly |
-| POSTGRES_PASSWORD | rupiya_local_demo | Local Compose database password |
-| PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD | Compose supplies the connection | Native PostgreSQL client settings outside Compose |
-| COOKIE_SECURE | false on local HTTP | Set to true behind your own HTTPS reverse proxy |
-| RUPIYA_LOCAL_DB | unset | Optional PGlite data directory for local development |
+| `PORT` | `3000` | Host port in Compose; listening port when running Node directly |
+| `POSTGRES_PASSWORD` | `rupiya_local_demo` | Password for the local Compose database |
+| `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | set by Compose | Standard PostgreSQL client settings when running outside Compose |
+| `COOKIE_SECURE` | unset | Set to `true` behind your own HTTPS proxy |
+| `RUPIYA_BIND` | `127.0.0.1` | Address the server listens on (`0.0.0.0` inside the container) |
+| `RUPIYA_LOCAL_DB` | unset | Directory for an embedded database instead of PostgreSQL |
+| `ANTHROPIC_API_KEY` | unset | Optional. Enables the AI interpreter for languages the built-in rules cannot read (see below) |
 
-`.env.example` contains local demo defaults. Compose binds to loopback. The HTTP-only session cookie expires after 30 days. Clearing cookies loses access to that browser’s shop. Export or delete the demo first if needed.
+`.env.example` lists the two values Compose reads. Compose publishes the port on loopback only.
 
-## Walk through the demo
+### Stop, resume and reset
 
-1. Open **Voice assistant**. Choose **Use Ayush’s sample transaction**, or dictate the sample below. Review the proposed payment, credit purchase and closing balance. No entry appears in the ledger until confirmation.
-2. The sample proposes ₹200 by UPI and ₹100 more on credit. **Confirm and save** produces ₹400 outstanding. To test editing, use a fresh demo and change 200 to 300 *before* confirmation. The proposed balance becomes ₹300. **Cancel draft** discards the local proposal without creating a financial entry.
-3. Try “Ramesh ne 300 cash diye.” Choose Station Road or Temple Lane. For unsupported wording or an uncertain amount, edit the transcript or use **Manual entry**. Manual entry supports credit sales, paid sales, payments and expenses.
-4. Open **Customers** and select a name to see its khata. **Transactions** provides date, customer, type and payment-method filters. Correct a saved entry by selecting it under **Correct a saved entry**, entering a reason and confirming its reversal.
-5. Open **Reconciliation**, download **Sample CSV**, then choose the downloaded file. The rows include a reference match, an unmatched payment and two possible duplicates. Review the reason and explicitly link or reject the row. Resolution changes append to the decision history.
-6. Open **Reminders & reports**, choose a customer and generate a draft. Review or edit the text before approving the system share sheet or text download.
-7. Use **Settings** for available speech voices, playback speed, larger type, read-back privacy, full JSON export or deletion of your demo.
+- `docker compose down` stops everything and keeps the ledger volume. `docker compose up` resumes with the same data.
+- **Settings → Delete my demo ledger** erases one shop and opens a fresh one.
+- `docker compose down -v` erases every shop in this Compose project.
 
-### Supported voice examples
+A shop belongs to the browser's session cookie, which lasts 30 days. Clearing cookies loses access to that shop, so export it first if you want the data.
 
-- Ayush ka 500 rupaye baaki tha, aaj 200 UPI se diya aur 100 ka samaan udhaar le gaya.
-- Ramesh ne 300 cash diye.
-- Cash sale of 120 rupees.
-- UPI expense of 90 rupees.
-- Ayush ne 100 ka samaan udhaar liya.
-- Aaj kitna paisa aaya?
-- Kiska paisa baaki hai?
-- Ayush ka poora hisaab batao.
-- Aaj ka UPI statement match karo.
+## Demo walkthrough
 
-The local parser matches explicit Romanized Hindi phrases. Amounts use digits and up to two fractional places. A spoken opening balance is checked against the recorded balance. Browser recognition may require a network connection and may return another script. Microphone access requires localhost or HTTPS, a compatible browser, and permission. No server audio storage, local OCR, bank connection, advanced noise cancellation or external language model is configured. Use the typed input on unsupported devices. Browser recognition confidence comes from the speech API. Parser acceptance means a supported deterministic pattern matched.
+1. **Voice assistant → Start listening**, and say the sentence below. Without a microphone, press **Use Ayush’s sample transaction** and then **Review details**.
 
-## Accounting and privacy
+   > Ayush ka 500 rupaye baaki tha, aaj 200 UPI se diya aur 100 ka samaan udhaar le gaya.
 
-Amounts are INR integer paise. A credit sale adds to sales and receivables. A paid sale adds to sales and collections. A credit payment adds to collections and reduces the customer balance, including into an advance. Expenses are independent. The outstanding total sums positive customer balances. Daily totals use Asia/Kolkata. Reversals offset the original amounts on the correction date.
+   Rupiya shows and reads back a ₹200 UPI payment, a ₹100 credit sale and a new balance of ₹400. Nothing is in the ledger yet. **Confirm and save** stores it and then announces the saved balance.
+2. **Correct before saving.** In a fresh demo, review the sentence, change 200 to 300 in the text, and review again. The first proposal is withdrawn, the new one shows ₹300, and only that is saved.
+3. **Same name.** Say or type “Ramesh ne 300 cash diye.” Rupiya asks which Ramesh, showing Station Road and Temple Lane.
+4. **Unclear amount.** “Ayush ne around 300 cash diye” gets the question “How many rupees did Ayush pay?” and keeps the rest. “Ayush ne 300 diye” gets “cash or UPI?”.
+5. **Cancel.** **Cancel draft** on any proposal leaves the ledger untouched.
+6. **Ask.** “Aaj kitna paisa aaya?”, “Kiska paisa baaki hai?”, “Ayush ka poora hisaab batao.”
+7. **Customers** → pick a name for the khata: every entry oldest first with the balance after it.
+8. **Transactions** filters by date, customer, type and method. **Correct a saved entry** adds a reversal with a reason; the original stays visible.
+9. **Reconciliation → Download sample CSV**, then choose that file. One row is a suggested match, one is unmatched and two are possible duplicates. Nothing is linked until you press a link button.
+10. **Reminders & reports** drafts text for a customer. It goes nowhere until you press the share button.
+11. **Settings** has speech language and speed, larger text, read-back on or off, export and deletion.
 
-Each transaction confirmation uses its server-issued proposal UUID as its idempotency key. The API locks the merchant, checks for stale balances, inserts all entries and verifies the persisted IDs within the same database transaction. Retries return the same entries. All record lookups include the merchant derived from the hashed session token. Composite foreign keys enforce ownership. The API expects a same-origin custom request header for mutations and uses strict cookies, security headers, parameterized queries, body validation and rate limits.
+**Manual entry** on the assistant screen records the same four kinds of entry by touch, with no speech at all.
 
-Draft transcripts and reviewed proposal IDs can be recovered within the same browser tab. Explicitly reviewed proposals are retained in the server audit trail until demo deletion. Offline confirmation requires a deliberate retry after reconnecting. No background posting occurs. Reconciliation suggestions use integer amount and IST date, then compare reference and customer when available. A match records a merchant decision only. Imported rows preserve the source field values. Link and rejection history is included in JSON export.
+## What the voice assistant understands
 
-## Development and tests
+Hindi is written into the text box in Latin letters, as Hinglish: saying “आयुष ने आज 200 कैश दिए” shows **Ayush ne aaj 200 cash diye**. That text is what you review, correct and confirm.
 
-Use Node.js 22.13+ and npm. Install locked dependencies, then run the checks.
+**Settings → Language you speak** chooses what the browser listens for: Hindi (the default), English/Hinglish, Bengali, Marathi, Gujarati, Punjabi, Tamil, Telugu, Kannada, Malayalam or Urdu. Whether the browser transcribes a language well is up to the browser; Rupiya says so rather than promising it.
+
+Two interpreters can read the transcript:
+
+| | Built-in phrase rules | AI interpreter (optional) |
+| --- | --- | --- |
+| Needs | Nothing | `ANTHROPIC_API_KEY` on the server |
+| Languages | Hindi in Devanagari or Roman letters, English, Hinglish | Any language the browser can transcribe |
+| Where words go | Stay on this server | Sent to Anthropic (Claude), without balances or customer details |
+| When used | Always, first | Only for sentences the rules could not read |
+
+Whichever reads the words, the result goes through the same checks: amounts are re-parsed as integer paise, names are matched against real customers with a question when unsure, missing fields are asked for, and nothing is saved without **Confirm and save**. The proposal says which interpreter read it. If the AI service fails or times out, the merchant is told so and can use manual entry; nothing is guessed. Without a key, choosing a language the rules cannot read shows a notice explaining this before listening.
+
+### The built-in rules
+
+The phrase rules live in `backend/parsing/local-parser.ts`. They are not an AI model and the interface says so. Devanagari is first converted to Roman spellings (`backend/parsing/devanagari.ts`): known words from a dictionary, names letter by letter ("रमेश" → "ramesh"). They read Hindi and simple English, tolerates fillers, repeated words, missing punctuation, `₹`/`Rs`/`rupaye`, and the spellings Chrome's speech-to-text tends to produce (“dia”, “udhar”, “saman”, “baki”). Amounts may be digits or digits with *sau*, *hazar* or *lakh* (“3 sau”, “1.5 lakh”).
+
+Listening continues through short pauses, with the words shown as you speak. It finishes after 2.5 seconds of quiet or when you press **I’m done**.
+
+| Say | Result |
+| --- | --- |
+| Ramesh ne 300 cash diye · रमेश ने 300 कैश दिए · Ramesh paid 300 by UPI | Payment received |
+| Ayush ne 100 ka samaan udhaar liya · Ayush ko 100 ka udhaar diya | Credit sale |
+| Cash sale of 120 rupees · UPI expense of 90 rupees | Counter sale or expense, no customer |
+| Ayush ka 500 baaki tha, … | Checks the stated balance against the khata first |
+| Ramesh ne kal 300 cash diye | Dated yesterday (shown before saving) |
+| Aaj kitna paisa aaya? · Kiska paisa baaki hai? · Ayush ka poora hisaab batao · Aaj ka UPI statement match karo | Answered from the ledger; nothing is recorded |
+
+It asks rather than guesses:
+
+- A missing, approximate (“around 300”), spelled-out (“teen sau”) or repeated amount is asked for.
+- A missing payment method is asked for.
+- A shared name, a name that only sounds similar (“Aayush”), or no name gets a list to choose from.
+- Any sentence with a word outside its vocabulary is not interpreted at all, and the reply names the word, so you can correct it in the text box. That is what stops “Ramesh ne 300 cash **nahi** diye” from becoming a payment.
+
+Two different numbers are shown and must not be confused: the percentage under the transcript is the browser's confidence that it heard the words correctly, and the note on the proposal says how those words were then read.
+
+## How money is handled
+
+- Amounts are INR integer paise from input to database. There is no floating-point arithmetic on money.
+- The ledger is append-only. A credit sale adds to sales and to what the customer owes. A paid sale adds to sales and collections. A payment adds to collections and reduces what the customer owes, into an advance if it exceeds the dues. Expenses are separate. No profit figure is shown because the ledger holds no cost data.
+- Balances and totals are derived from the transaction log by `backend/domain/ledger.ts` on every read. The browser and the parser never supply a balance.
+- A correction is a new entry that reverses an earlier one, with a required reason. Nothing is edited or deleted.
+- Daily totals use the Asia/Kolkata calendar day; all times are shown in IST.
+
+**Saving exactly once.** Reviewing creates a proposal with a server-issued id. Confirming requires that id and the literal word `save`. Inside one database transaction the server locks the merchant, checks the customer's balance is still the one the merchant approved, writes the entries, and reads them back before answering. A repeated or concurrent confirmation of the same proposal returns the entries written the first time. If the connection drops, the screen says “Pending sync” and pressing **Confirm and save** again is safe.
+
+## Security and privacy
+
+- The merchant is identified only by an HTTP-only, SameSite=Strict session cookie whose hash is stored server-side. Every query is scoped to that merchant, and composite foreign keys make cross-merchant references impossible at the database level. Another shop's ids answer 404.
+- State-changing requests must carry a custom header and a matching Origin, which blocks cross-site form posts. There is no CORS allowance.
+- Request bodies, query strings, path ids and uploaded CSVs are validated with Zod schemas shared with the client (`shared/contracts.ts`). SQL is parameterised throughout.
+- Helmet sets security headers including a Content-Security-Policy that allows only the built scripts. API routes are rate-limited.
+- Transcripts and files are treated as data. The parser has no notion of instructions, and only the confirm endpoint can write to the ledger.
+- Audio never reaches the server. The submitted transcript is stored with its proposal and is part of the export. The server logs no transcripts or amounts.
+- **Settings** exports all of a shop's data as JSON or deletes it.
+
+## Known limitations
+
+- **Docker launch not verified in this change.** The machine this was developed on has no Docker, so `docker compose up --build` could not be run here. Everything else in the Verification section below was run. Please run the Compose command once on a Docker machine before relying on it.
+- Speech recognition and read-back come from the browser. Chrome and Edge support listening; Firefox does not, and the assistant falls back to typing. Recognition quality for any language or accent is the browser's and is not promised. The browser may send audio to its own speech service.
+- Without `ANTHROPIC_API_KEY`, only Hindi and English are understood; other languages need manual entry. With a key, the AI interpreter has been tested only with a stand-in model here, not against the live API (no key was available).
+- Read-back is in English, in whichever voice is chosen.
+- Noise suppression and silence detection are whatever the browser's recogniser does. Rupiya adds none of its own.
+- Amounts fully in words (“teen sau”) are asked for again as digits.
+- Customers come from the seed data; there is no screen to add one.
+- Voice entries can be dated today or yesterday only. Manual entries are dated now.
+- Statement import is CSV only. Reading screenshots or photos is not implemented.
+- One merchant per browser, no staff accounts, no passwords, no multi-device access.
+- A reconciliation link is the merchant's own note. Rupiya does not verify settlement, connect to UPI apps or move money.
+
+## Development
+
+Node.js 22.13 or newer.
 
 ```sh
 npm ci
@@ -66,58 +143,62 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run dev      # builds, then serves http://localhost:3000 with an embedded database in .local/ledger
 ```
 
-With an existing PostgreSQL database, set the PG connection variables and run `npm start` after building. For a local demo, **`npm run dev`** builds the interface and starts the application on port 3000 using an embedded PostgreSQL ledger in `.local/ledger`. To reuse the built interface and choose a data directory in PowerShell:
+`npm run dev` uses PGlite, PostgreSQL compiled to run in-process, so no database server is needed. `npm start` after a build uses a real PostgreSQL through the `PG*` variables, or PGlite if `RUPIYA_LOCAL_DB` names a directory.
 
-```powershell
-$env:RUPIYA_LOCAL_DB = '.local'
-npm start
-```
-
-PGlite runs PostgreSQL in-process and is installed with development dependencies. The default Docker runtime uses the pg driver and an independent PostgreSQL service. Unit tests exercise paise calculations, advance balances, expenses, duplicate names, parsing and matching. HTTP integration tests run the migrations and exercise cookie isolation, confirmation retries, reversal, reconciliation, export and deletion.
-
-### Stop, resume and reset
-
-`docker compose down` stops the services and retains the named ledger volume. Use `docker compose up` to resume. For a single-shop reset, use **Settings → Delete my demo ledger**. To permanently erase *every* demo in this Compose project, run `docker compose down -v` and start again. Preserve your browser cookie across restarts to reopen the same merchant.
-
-## Source layout
+### Layout
 
 | Path | Responsibility |
 | --- | --- |
-| frontend/app | Responsive React screens, speech adapter, editable transcript, confirmation UI |
-| shared/ledger.ts | Request and response types, money input validation, INR and IST formatting |
-| backend/app.ts | Same-origin Express API, sessions, merchant authorization and writes |
-| backend/ledger.ts | Derived customer balances and daily totals |
-| backend/parser.ts | Deterministic phrase parser and future provider interface |
-| backend/reconciliation.ts | Strict CSV import, matching and resolution views |
-| backend/store.ts | Transaction boundary, PostgreSQL/PGlite adapters and migration runner |
-| database | Schema constraints and deterministic demo scenarios |
-| tests | Domain and HTTP integration tests |
+| `shared/` | Request schemas and response types used by both sides; money parsing and formatting; IST dates |
+| `backend/app.ts` | Composition only: middleware order and route groups |
+| `backend/http/` | Routes (validate, call one service, return), session cookie, security middleware, error mapping |
+| `backend/services/` | Use cases: propose and confirm, corrections, reconciliation, reports, demo account |
+| `backend/domain/` | Pure rules: balances and totals, customer name matching, statement matching |
+| `backend/parsing/` | The interpreter interface, the local phrase parser, the statement CSV reader |
+| `backend/db/` | Transaction boundary, migrations runner and all SQL |
+| `database/` | Migrations and the deterministic demo seed |
+| `frontend/app/screens/` | One file per screen; the assistant has its own folder |
+| `frontend/app/lib/` | API client, speech adapter, settings, navigation types |
+| `tests/` | Unit tests for the rules and HTTP integration tests |
+
+A request flows one way: route → service → domain and db. The parser returns an *intent* with unknown fields left empty and never sees the ledger; `backend/services/understanding.ts` matches the customer, asks for what is missing and validates. A language model could later implement the same `Interpreter` interface and would be subject to the same checks.
 
 ### HTTP API
 
-All routes use the `/api` prefix. Send JSON and `X-Rupiya-Request: 1` for mutations. Start a demo session and retain its cookie for ledger routes.
+All paths are under `/api`. Send JSON, and `X-Rupiya-Request: 1` on anything that is not a GET. Call `POST /session` first and keep its cookie.
 
 | Method and path | Result |
 | --- | --- |
-| GET /health, /ready | Process liveness and database readiness |
-| POST /session | Start or resume an isolated demo |
-| GET /book | Dashboard totals, customers and recent-first ledger |
-| GET /customers, /customers/:id | Customer directory or ledger |
-| GET /transactions | Filter with date, customer UUID, kind or method |
-| POST /proposals | Submit transcript, optional selected customer UUID or validated manual fields. Returns a question, query answer or reviewable proposal |
-| POST /proposals/:id/confirm | Requires confirm equal to save. Returns verified record IDs and refreshed book |
-| POST /transactions/:id/reverse | Requires reason and confirm equal to reverse |
-| GET /reconciliation | Statement rows, suggestions and current decisions |
-| POST /reconciliation/import | Submit filename and CSV text, max 100 KB and 500 rows |
-| POST /reconciliation/:id | Submit action link with a payment UUID, or action reject |
-| POST /reports | Submit customer UUID and kind reminder or statement |
-| GET /export | Merchant-scoped JSON including drafts and audit history |
-| DELETE /data | Requires confirm equal to delete my demo |
+| `GET /health`, `GET /ready` | Liveness; readiness (database reachable and migrated) |
+| `POST /session` | Starts or resumes this browser's demo shop |
+| `GET /book` | Today's totals, customers with balances, all entries newest first |
+| `GET /customers` | Customers with balances |
+| `GET /customers/:id` | One customer's khata, oldest first, with the balance after each entry |
+| `GET /transactions` | Entries filtered by `date`, `customer`, `kind`, `method` |
+| `GET /capabilities` | `{"ai": null}`, or the AI interpreter's name when one is configured |
+| `POST /proposals` | Body: `transcript`, and optionally `selected` (customer id), `answers` (replies to questions) or `manual` (form fields). Returns a proposal, one question, or an answer. Writes nothing to the ledger |
+| `POST /proposals/:id/confirm` | Body `{"confirm":"save"}`. Returns the stored entry ids and the refreshed book |
+| `POST /transactions/:id/reverse` | Body `{"confirm":"reverse","reason":"…"}` |
+| `GET /reconciliation` | Statement rows with status, confidence, reason and candidate payments |
+| `POST /reconciliation/import` | Body `filename`, `csv`. Headers `date,amount,reference,customer`; up to 100 KB and 500 rows |
+| `POST /reconciliation/:id` | Body `{"action":"link","payment":"…"}` or `{"action":"reject"}` |
+| `POST /reports` | Body `customer`, `kind` (`reminder` or `statement`). Returns draft text |
+| `GET /export` | Everything stored for this shop, including proposals, decisions and audit events |
+| `DELETE /data` | Body `{"confirm":"delete my demo"}` |
 
 ## Verification
 
-The production export, TypeScript check, lint and 17 automated tests passed on Windows. The disk-backed test closes and reopens PGlite and checks the saved payment. A headless Edge walkthrough exercised the typed speech fallback, ambiguous names, cancellation, correction before confirmation, a lost confirmation response followed by a safe retry, CSV review, statement drafting and mobile navigation. Physical microphone capture and audible playback still need a device check.
+Run on macOS with Node 22.14 on 28 November 2026:
 
-The development host has no Docker executable. The clean Compose launch, container restart and named-volume persistence still require verification on a Docker-enabled machine. This prototype is for fictional records and local review. It does not provide multi-staff identity, automated settlement verification, bulk production operations or a public deployment.
+- `npm run lint`, `npm run typecheck` and `npm run build` pass.
+- `npm test`: 98 tests pass. Unit tests cover paise arithmetic, partial and advance payments, reversals, daily totals, IST day boundaries, the parser (accepted phrasings, fields left open, and sentences it must refuse), name matching, clarification answers, CSV validation and statement matching. HTTP tests run the real app and migrations against in-process PostgreSQL and cover confirmation, the correction-before-saving flow, retried and concurrent confirmations, wrong confirmation words, clarifying questions end to end, backdated entries, manual entry validation, reversals, cross-merchant access, reconciliation, export and deletion.
+- The built app was driven in headless Chrome through the plan's scenarios with 43 checks: the ₹400 and ₹300 results, the two Rameshes, an unclear amount, cancelling, a confirmation whose response was dropped and then retried (one entry), CSV classification, no speech recognition, a denied microphone, and silence. Speech input was simulated by a stand-in for the browser recogniser.
+- The server was stopped and restarted on the same embedded database directory; saved entries and the session were intact.
+
+Not verified:
+
+- `docker compose up --build`, container restart and volume persistence (no Docker on the development machine).
+- A real microphone and audible read-back on a physical device.

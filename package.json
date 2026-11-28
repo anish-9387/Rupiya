@@ -11,28 +11,29 @@
     "lint": "eslint backend frontend/app shared tests"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "csv-parse": "7.0.3",
+    "express": "5.1.0",
+    "express-rate-limit": "8.7.5",
+    "helmet": "8.1.0",
+    "lucide-react": "0.468.0",
+    "pg": "8.16.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "express": "5.1.0",
-    "pg": "8.16.3",
-    "zod": "4.6.7",
-    "helmet": "8.1.0",
-    "express-rate-limit": "8.7.5",
-    "csv-parse": "7.0.3",
     "tsx": "4.20.6",
-    "lucide-react": "0.468.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "next": "16.4.6",
     "@electric-sql/pglite": "0.3.14",
-    "@types/node": "22.18.0",
     "@types/express": "5.0.3",
+    "@types/node": "22.18.0",
+    "@types/pg": "8.15.5",
     "@types/react": "19.1.12",
     "@types/react-dom": "19.1.9",
-    "@types/pg": "8.15.5",
-    "typescript": "5.9.2",
-    "vitest": "5.1.2",
     "eslint": "9.35.0",
-    "typescript-eslint": "8.74.0"
+    "next": "16.4.6",
+    "typescript": "5.9.2",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   }
 }

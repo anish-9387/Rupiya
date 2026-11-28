@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Sql } from "../../backend/store";
+import type { Sql } from "../../backend/db/store";
 export async function seed(sql: Sql, merchant: string) {
   const names = [
     ["Ayush", "Market Road"],
