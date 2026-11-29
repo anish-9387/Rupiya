@@ -6,9 +6,26 @@ Rupiya is a prototype voice-led ledger for small shops: say what happened, hear 
 
 Everything in it is sample data. Each browser gets its own fictional shop, seeded with Ayush owing ₹500, two customers both named Ramesh, and a ₹450 UPI payment from Meena. There is no bank or payment-provider connection of any kind.
 
+## Deploy the hosted demo
+
+Use the repository root for both projects. Vercel serves the static frontend and forwards `/api/*` to the Express service on Render. The browser keeps a first-party, HTTP-only session cookie on the Vercel domain. Render runs the migrations before reporting ready and seeds an isolated demo shop when a browser starts a session.
+
+1. Choose the stable production domain for the Vercel project. Use its exact HTTPS origin, without a path or trailing slash, as `APP_ORIGIN` when creating the Render Blueprint. If Vercel assigns a different domain, update this setting on Render before testing transactions.
+2. In Render, create a **Blueprint** from the branch containing the root `render.yaml`. It creates a Node web service and managed PostgreSQL in Singapore. The Blueprint connects them using the database's internal URL and supplies `npm run start:api`. Render assigns the listening port. Wait for `/api/ready` to return `{"ready":true}` and copy the service's actual HTTPS origin.
+3. Import the same branch into Vercel. Use the **Other** framework preset, repository root, Node 22.x, and the commands from `vercel.json`. Leave the Output Directory override disabled. Set **`RENDER_API_ORIGIN`** in the Production build environment to the Render service origin, without a trailing slash. Deploy or redeploy after changing this value. The build packages only the exported frontend and routing configuration.
+4. Open the Vercel production URL. Check `/api/ready` through that domain, then open the voice assistant, load Ayush's sample, review, and confirm. Reload the khata and verify **₹400**. Use this stable URL for judges. For an interactive preview on another domain, point that preview at a separate Render service configured with its exact origin.
+
+The hosted demo works without Groq. To enable it, add `GROQ_API_KEY` in the **Render web service** environment and restart that service. Keep database credentials there too. The Vercel build needs only the public backend origin. Render's free web service can take time to wake up, and its free PostgreSQL database expires after 30 days. Schedule the judging demo within that window or choose a longer-lived database plan. [Render free-instance limits](https://render.com/docs/free)
+
+The routing manifest uses Vercel's Build Output API, and the database binding uses Render's Blueprint format. [Vercel build output](https://vercel.com/docs/build-output-api/configuration) · [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+
+## Hackathon submission
+
+Submit the public repository and Vercel production URL. The hosted deployment supplements the required root-level Compose launch. The **Hackathon Docker demo** GitHub Actions job starts the app from a clean checkout without a private env file or AI credentials, checks the home screen, confirms Ayush's sample transaction, restarts the stack, and verifies the persisted balance. Check the job result for the exact submission commit before claiming clean-start verification. The original-code timing requirement needs the team's hackathon commit history.
+
 ## Start with Docker
 
-You need Docker Engine or Docker Desktop with Compose v2.
+You need Docker Engine or Docker Desktop with Compose v2.20.0 or newer.
 
 ```sh
 docker compose up --build
@@ -16,7 +33,7 @@ docker compose up --build
 
 Open **http://localhost:3000**. No `.env` file and no API key are needed.
 
-Compose starts PostgreSQL, waits for it to be healthy, then starts the app, which applies the migrations in `database/migrations` before listening. The app serves both the interface and the API on port 3000; PostgreSQL is reachable only inside the Compose network. A shop is seeded the first time a browser opens the page.
+Compose starts PostgreSQL, waits for it to be healthy, then starts the app, which applies the migrations in `database/migrations` before listening. The app serves both the interface and the API on the configured port; PostgreSQL is reachable only inside the Compose network. A shop is seeded the first time a browser opens the page.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -26,9 +43,11 @@ Compose starts PostgreSQL, waits for it to be healthy, then starts the app, whic
 | `COOKIE_SECURE` | unset | Set to `true` behind your own HTTPS proxy |
 | `RUPIYA_BIND` | `127.0.0.1` | Address the server listens on (`0.0.0.0` inside the container) |
 | `RUPIYA_LOCAL_DB` | unset | Directory for an embedded database instead of PostgreSQL |
-| `ANTHROPIC_API_KEY` | unset | Optional. Enables the AI interpreter for languages the built-in rules cannot read (see below) |
+| `GROQ_API_KEY` | unset | Optional. Enables the AI interpreter for languages the built-in rules cannot read (see below) |
 
-`.env.example` lists the two values Compose reads. Compose publishes the port on loopback only.
+The checked-in `.env.example` supplies shared defaults. Set overrides in the ignored root `.env`; exported process variables take precedence. Set `GROQ_API_KEY` there to enable Groq, then restart Node or recreate the app container with `docker compose up -d`. The browser only receives the interpreter name. To change the address, set `PORT` once for the listener, published port and readiness probe.
+
+The Groq adapter uses the chat completions API with strict JSON Schema. `GROQ_MODEL` must support strict structured outputs. The default is `openai/gpt-oss-20b`. The endpoint, request deadline, output token budget, database port, connection timeout and shutdown deadline are configurable in the same file. See [Groq's structured outputs reference](https://console.groq.com/docs/structured-outputs).
 
 ### Stop, resume and reset
 
@@ -36,7 +55,7 @@ Compose starts PostgreSQL, waits for it to be healthy, then starts the app, whic
 - **Settings → Delete my demo ledger** erases one shop and opens a fresh one.
 - `docker compose down -v` erases every shop in this Compose project.
 
-A shop belongs to the browser's session cookie, which lasts 30 days. Clearing cookies loses access to that shop, so export it first if you want the data.
+A shop belongs to the browser's session cookie, which lasts 30 days by default (SESSION_DAYS). Clearing cookies loses access to that shop, so export it first if you want the data.
 
 ## Demo walkthrough
 
@@ -68,9 +87,9 @@ Two interpreters can read the transcript:
 
 | | Built-in phrase rules | AI interpreter (optional) |
 | --- | --- | --- |
-| Needs | Nothing | `ANTHROPIC_API_KEY` on the server |
+| Needs | Nothing | `GROQ_API_KEY` on the server |
 | Languages | Hindi in Devanagari or Roman letters, English, Hinglish | Any language the browser can transcribe |
-| Where words go | Stay on this server | Sent to Anthropic (Claude), without balances or customer details |
+| Where words go | Stay on this server | Sent to Groq. The request contains the transcript, which can include spoken names and amounts |
 | When used | Always, first | Only for sentences the rules could not read |
 
 Whichever reads the words, the result goes through the same checks: amounts are re-parsed as integer paise, names are matched against real customers with a question when unsure, missing fields are asked for, and nothing is saved without **Confirm and save**. The proposal says which interpreter read it. If the AI service fails or times out, the merchant is told so and can use manual entry; nothing is guessed. Without a key, choosing a language the rules cannot read shows a notice explaining this before listening.
@@ -123,7 +142,7 @@ Two different numbers are shown and must not be confused: the percentage under t
 
 - **Docker launch not verified in this change.** The machine this was developed on has no Docker, so `docker compose up --build` could not be run here. Everything else in the Verification section below was run. Please run the Compose command once on a Docker machine before relying on it.
 - Speech recognition and read-back come from the browser. Chrome and Edge support listening; Firefox does not, and the assistant falls back to typing. Recognition quality for any language or accent is the browser's and is not promised. The browser may send audio to its own speech service.
-- Without `ANTHROPIC_API_KEY`, only Hindi and English are understood; other languages need manual entry. With a key, the AI interpreter has been tested only with a stand-in model here, not against the live API (no key was available).
+- Without `GROQ_API_KEY`, only Hindi and English are understood; other languages need manual entry. With a key, the AI interpreter has been tested only with a stand-in model here, not against the live API (no key was available).
 - Read-back is in English, in whichever voice is chosen.
 - Noise suppression and silence detection are whatever the browser's recogniser does. Rupiya adds none of its own.
 - Amounts fully in words (“teen sau”) are asked for again as digits.
@@ -157,7 +176,8 @@ npm run dev      # builds, then serves http://localhost:3000 with an embedded da
 | `backend/http/` | Routes (validate, call one service, return), session cookie, security middleware, error mapping |
 | `backend/services/` | Use cases: propose and confirm, corrections, reconciliation, reports, demo account |
 | `backend/domain/` | Pure rules: balances and totals, customer name matching, statement matching |
-| `backend/parsing/` | The interpreter interface, the local phrase parser, the statement CSV reader |
+| `backend/config.ts` | Loads and validates runtime settings with environment overrides |
+| `backend/parsing/` | The interpreter interface, the local phrase parser, Groq adapter, model output validation and CSV reader |
 | `backend/db/` | Transaction boundary, migrations runner and all SQL |
 | `database/` | Migrations and the deterministic demo seed |
 | `frontend/app/screens/` | One file per screen; the assistant has its own folder |
@@ -191,10 +211,14 @@ All paths are under `/api`. Send JSON, and `X-Rupiya-Request: 1` on anything tha
 
 ## Verification
 
-Run on macOS with Node 22.14 on 28 November 2026:
+Deployment checks run on Windows on 29 November 2026:
 
 - `npm run lint`, `npm run typecheck` and `npm run build` pass.
-- `npm test`: 98 tests pass. Unit tests cover paise arithmetic, partial and advance payments, reversals, daily totals, IST day boundaries, the parser (accepted phrasings, fields left open, and sentences it must refuse), name matching, clarification answers, CSV validation and statement matching. HTTP tests run the real app and migrations against in-process PostgreSQL and cover confirmation, the correction-before-saving flow, retried and concurrent confirmations, wrong confirmation words, clarifying questions end to end, backdated entries, manual entry validation, reversals, cross-merchant access, reconciliation, export and deletion.
+- `npm test`: 175 tests pass, including Groq request construction, response validation, provider failure recovery and runtime configuration. Unit tests cover paise arithmetic, partial and advance payments, reversals, daily totals, IST day boundaries, the parser (accepted phrasings, fields left open, and sentences it must refuse), name matching, clarification answers, CSV validation and statement matching. HTTP tests run the real app and migrations against in-process PostgreSQL and cover confirmation, the correction-before-saving flow, retried and concurrent confirmations, wrong confirmation words, clarifying questions end to end, backdated entries, manual entry validation, reversals, cross-merchant access, reconciliation, export and deletion.
+- The Vercel build completed with a test upstream origin. Its static assets, script hashes and API destination were checked. The Render Blueprint passed validation against Render?s published schema. An HTTP integration test exercised the approved frontend origin, rejected a foreign origin and reopened an isolated ledger with the secure session cookie.
+
+Earlier prototype verification:
+
 - The built app was driven in headless Chrome through the plan's scenarios with 43 checks: the ₹400 and ₹300 results, the two Rameshes, an unclear amount, cancelling, a confirmation whose response was dropped and then retried (one entry), CSV classification, no speech recognition, a denied microphone, and silence. Speech input was simulated by a stand-in for the browser recogniser.
 - The server was stopped and restarted on the same embedded database directory; saved entries and the session were intact.
 

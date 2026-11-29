@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PGDATABASE:?}
+      POSTGRES_USER: ${PGUSER:?}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-${POSTGRES_PASSWORD:?}}
+      PGPORT: ${PGPORT:?}
+    command: ["postgres", "-p", "${PGPORT:?}"]
+    volumes:
+      - ledger:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p \"$$PGPORT\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    environment:
+      PGHOST: db
+      PGUSER: ${PGUSER:?}
+      PGPASSWORD: ${PGPASSWORD:-${POSTGRES_PASSWORD:?}}
+      PGDATABASE: ${PGDATABASE:?}
+      PGPORT: ${PGPORT:?}
+      PORT: ${PORT:?}
+      RUPIYA_BIND: ${CONTAINER_BIND:?}
+      SESSION_DAYS: ${SESSION_DAYS:?}
+      RATE_WINDOW_MS: ${RATE_WINDOW_MS:?}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:?}
+      SESSION_RATE_LIMIT: ${SESSION_RATE_LIMIT:?}
+      JSON_BODY_LIMIT_BYTES: ${JSON_BODY_LIMIT_BYTES:?}
+      COOKIE_SECURE: ${COOKIE_SECURE:?}
+      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:?}
+      DB_CONNECT_TIMEOUT_MS: ${DB_CONNECT_TIMEOUT_MS:?}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:?}
+      GROQ_ENDPOINT: ${GROQ_ENDPOINT:?}
+      GROQ_TIMEOUT_MS: ${GROQ_TIMEOUT_MS:?}
+      GROQ_MAX_COMPLETION_TOKENS: ${GROQ_MAX_COMPLETION_TOKENS:?}
+    ports:
+      - "${RUPIYA_BIND:?}:${PORT:?}:${PORT:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+volumes:
+  ledger:

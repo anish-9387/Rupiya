@@ -141,18 +141,19 @@ export function Settings({
         <p>
           AI interpreter: <b>{ai}</b>. When the built-in rules cannot read a
           sentence, for example in Tamil or Bengali, the words you submit are
-          sent to Anthropic to be interpreted. No balances or customer details
-          are sent with them. Every proposal it makes is checked and needs your
-          confirmation like any other.
+          sent to Groq to be interpreted. Only the submitted words go to Groq.
+          No separate ledger records are sent with them. Every proposal it makes
+          is checked and needs your confirmation like any other.
         </p>
       ) : (
         <p>
           AI interpreter: <b>not configured</b>. Your words never leave this
-          server. Whoever runs Rupiya can enable it by setting
-          ANTHROPIC_API_KEY.
+          server. Whoever runs Rupiya can enable it by setting GROQ_API_KEY.
         </p>
       )}
-      <p>Balances are always calculated by the ledger, never by an interpreter.</p>
+      <p>
+        Balances are always calculated by the ledger, never by an interpreter.
+      </p>
 
       <hr />
       <h2>Privacy and demo data</h2>

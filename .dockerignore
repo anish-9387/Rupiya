@@ -1,6 +1,10 @@
 .git
+.vercel
 node_modules
 frontend/.next
 frontend/out
 .env
 .local
+
+.env.*
+!.env.example

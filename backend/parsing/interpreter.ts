@@ -9,7 +9,7 @@
  * interpreter produced the intent.
  *
  * `localParser` is the rule-based default and needs nothing external. When
- * an Anthropic API key is configured, `withAiFallback` also asks a language
+ * a Groq API key is configured, `withAiFallback` also asks a language
  * model about sentences the rules could not read. Either way the result is
  * an Intent, validated by exactly the same code afterwards.
  */

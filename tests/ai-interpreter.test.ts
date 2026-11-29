@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   intentFromModel,
-  withAiFallback,
   type ModelOutput,
-} from "../backend/parsing/claude-interpreter";
+} from "../backend/parsing/model-output";
+import { withAiFallback } from "../backend/parsing/with-ai-fallback";
 import type { Intent, Interpreter } from "../backend/parsing/interpreter";
 import { localParser } from "../backend/parsing/local-parser";
 
@@ -23,7 +23,9 @@ describe("reading the AI model's description", () => {
       intentFromModel(
         described({
           customer_name: "Ramesh ji",
-          entries: [{ kind: "payment", amount_rupees: "1,250.50", method: "upi" }],
+          entries: [
+            { kind: "payment", amount_rupees: "1,250.50", method: "upi" },
+          ],
           stated_balance_rupees: "500",
           date: "yesterday",
         }),
@@ -74,16 +76,30 @@ describe("reading the AI model's description", () => {
   it.each([
     ["unclear", described({ kind: "unclear" })],
     ["a record with no entries", described({})],
-    ["too many entries", described({ entries: Array(9).fill({ kind: "sale", amount_rupees: "1", method: "cash" }) })],
+    [
+      "too many entries",
+      described({
+        entries: Array(9).fill({
+          kind: "sale",
+          amount_rupees: "1",
+          method: "cash",
+        }),
+      }),
+    ],
     ["a query with no question", described({ kind: "query" })],
-    ["a khata query with no name", described({ kind: "query", query: "khata" })],
+    [
+      "a khata query with no name",
+      described({ kind: "query", query: "khata" }),
+    ],
   ])("treats %s as unclear", (_case, out) => {
     expect(intentFromModel(out)).toEqual({ intent: "unclear", unknown: [] });
   });
 
   it("passes questions through", () => {
     expect(
-      intentFromModel(described({ kind: "query", query: "khata", customer_name: "Meena" })),
+      intentFromModel(
+        described({ kind: "query", query: "khata", customer_name: "Meena" }),
+      ),
     ).toEqual({ intent: "query", query: "khata", customerName: "meena" });
   });
 });

@@ -17,8 +17,8 @@ export interface Store {
   close(): Promise<void>;
 }
 
-export function postgres(): Store {
-  const pool = new pg.Pool({ connectionTimeoutMillis: 5000 });
+export function postgres(options: pg.PoolConfig): Store {
+  const pool = new pg.Pool(options);
   return {
     async transaction(work) {
       const client = await pool.connect();

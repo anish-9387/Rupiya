@@ -1,0 +1,40 @@
+name: Hackathon Docker demo
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  clean-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the complete app without keys
+        run: |
+          test ! -f .env
+          docker compose up --build --wait --wait-timeout 180
+      - name: Confirm a transaction and verify it survives restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          port=$(docker compose exec -T app printenv PORT)
+          origin="http://$(docker compose port app "$port")"
+          cookies="$RUNNER_TEMP/rupiya.cookies"
+          post() {
+            curl -fsS -b "$cookies" -c "$cookies" -H "Origin: $origin" \
+              -H 'X-Rupiya-Request: 1' -H 'Content-Type: application/json' \
+              --data "$2" "$origin/api/$1"
+          }
+          curl -fsS "$origin/" -o "$RUNNER_TEMP/rupiya.html"
+          grep -qi Rupiya "$RUNNER_TEMP/rupiya.html"
+          curl -fsS "$origin/api/capabilities" | jq -e '.ai == null'
+          post session '{}' > /dev/null
+          draft=$(post proposals '{"transcript":"Ayush ka 500 rupaye baaki tha, aaj 200 UPI se diya aur 100 ka samaan udhaar le gaya."}')
+          id=$(jq -er '.proposal.id' <<< "$draft")
+          customer=$(jq -er '.proposal.customer' <<< "$draft")
+          post "proposals/$id/confirm" '{"confirm":"save"}' > /dev/null
+          docker compose down
+          docker compose up --wait --wait-timeout 180
+          curl -fsS -b "$cookies" "$origin/api/customers/$customer" | jq -e '.customer.balance == 40000'
+      - name: Stop the demo
+        if: always()
+        run: docker compose down -v

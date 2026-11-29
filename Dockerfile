@@ -15,5 +15,5 @@ COPY backend ./backend
 COPY shared ./shared
 COPY database ./database
 USER node
-EXPOSE 3000
+COPY .env.example ./
 CMD ["npm", "start"]

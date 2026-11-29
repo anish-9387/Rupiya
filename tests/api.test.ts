@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createApp } from "../backend/app";
+import { loadConfig } from "../backend/config";
 import { migrate } from "../backend/db/migrate";
 import { embedded, type Store } from "../backend/db/store";
 import type { Interpreter } from "../backend/parsing/interpreter";
@@ -74,6 +75,33 @@ const khataSentence = (paid: number) =>
   `Ayush ka 500 rupaye baaki tha, aaj ${paid} UPI se diya aur 100 ka samaan udhaar le gaya.`;
 
 describe("service", () => {
+  it("accepts the configured frontend through the proxy and rejects foreign origins", async () => {
+    const appOrigin = "https://shop.example";
+    const http = { ...loadConfig(false).http, appOrigin, secureCookies: true };
+    const hosted = createApp(db, undefined, http, false).listen(0, "127.0.0.1");
+    try {
+      await new Promise<void>(resolve => hosted.once("listening", resolve));
+      const base = "http://127.0.0.1:" + (hosted.address() as AddressInfo).port;
+      const session = (origin: string) => fetch(base + "/api/session", {
+        method: "POST",
+        headers: { Origin: origin, "X-Rupiya-Request": "1" },
+      });
+
+      expect((await fetch(base + "/")).status).toBe(404);
+      expect((await session("https://other.example")).status).toBe(403);
+      const response = await session(appOrigin);
+      expect(response.status).toBe(200);
+      const cookie = response.headers.get("set-cookie")!;
+      expect(cookie).toContain("Secure");
+      expect(cookie).toContain("HttpOnly");
+      expect(cookie).toContain("SameSite=Strict");
+      const book = await fetch(base + "/api/book", { headers: { Cookie: cookie.split(";")[0] } });
+      expect(book.status).toBe(200);
+    } finally {
+      await new Promise<void>(resolve => hosted.close(() => resolve()));
+    }
+  });
+
   it("reports liveness and readiness without a session", async () => {
     expect(await (await anonymous("health")).json()).toEqual({ ok: true });
     expect(await (await anonymous("ready")).json()).toEqual({ ready: true });

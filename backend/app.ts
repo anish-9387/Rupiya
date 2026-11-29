@@ -8,6 +8,7 @@
  *   parsing      transcript and CSV reading
  *   db           SQL
  */
+import { loadConfig } from "./config";
 import express from "express";
 import type { Capabilities } from "../shared/contracts";
 import { schemaReady } from "./db/migrate";
@@ -19,7 +20,7 @@ import { proposalRoutes } from "./http/routes/proposals";
 import { reconciliationRoutes } from "./http/routes/reconciliation";
 import { reportRoutes } from "./http/routes/reports";
 import {
-  apiLimit,
+  requestLimit,
   sameOriginMutations,
   securityHeaders,
 } from "./http/security";
@@ -29,7 +30,12 @@ import { localParser } from "./parsing/local-parser";
 
 const INTERFACE = "frontend/out";
 
-export function createApp(store: Store, interpreter: Interpreter = localParser) {
+export function createApp(
+  store: Store,
+  interpreter: Interpreter = localParser,
+  http = loadConfig(false).http,
+  serveFrontend = true,
+) {
   const api = express.Router();
 
   api.get("/capabilities", (_req, res) => {
@@ -48,9 +54,12 @@ export function createApp(store: Store, interpreter: Interpreter = localParser) 
     res.status(ready ? 200 : 503).json({ ready });
   });
 
-  api.use(apiLimit(), sameOriginMutations);
-  const route = merchantRoutes(api, store);
-  accountRoutes(api, route, store);
+  api.use(
+    requestLimit(http.apiRateLimit, http.rateWindowMs),
+    sameOriginMutations(http.appOrigin),
+  );
+  const route = merchantRoutes(api, store, http.sessionDays);
+  accountRoutes(api, route, store, http);
   ledgerRoutes(route);
   proposalRoutes(route, interpreter);
   reconciliationRoutes(route);
@@ -59,9 +68,13 @@ export function createApp(store: Store, interpreter: Interpreter = localParser) 
 
   const app = express();
   app.disable("x-powered-by");
-  app.use(securityHeaders(INTERFACE), express.json({ limit: "160kb" }));
+  app.set("trust proxy", http.trustedProxyHops);
+  app.use(
+    securityHeaders(INTERFACE),
+    express.json({ limit: http.bodyLimitBytes }),
+  );
   app.use("/api", api);
-  app.use(express.static(INTERFACE));
+  if (serveFrontend) app.use(express.static(INTERFACE));
   app.use(errorHandler);
   return app;
 }

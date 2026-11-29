@@ -10,7 +10,7 @@ import { Problem } from "../problem";
  * The static export contains small inline bootstrap scripts. Rather than
  * allowing every inline script, allow exactly the ones that were built.
  */
-function builtScriptHashes(directory: string) {
+export function builtScriptHashes(directory: string) {
   const sources = new Set(["'self'"]);
   for (const page of ["index.html", "404.html"]) {
     const file = directory + "/" + page;
@@ -44,31 +44,22 @@ export const securityHeaders = (staticDirectory: string) =>
  * server never grants, so every state-changing request must carry the header
  * and, when the browser sends one, an Origin matching this host.
  */
-export const sameOriginMutations: RequestHandler = (req, res, next) => {
-  res.set("Cache-Control", "no-store");
-  const origin = req.headers.origin;
-  const foreign = origin !== undefined && hostOf(origin) !== req.get("host");
-  if (req.method !== "GET" && (req.get("X-Rupiya-Request") !== "1" || foreign))
-    throw new Problem(403, "Reload Rupiya and retry.");
-  next();
-};
-
-function hostOf(origin: string) {
-  try {
-    return new URL(origin).host;
-  } catch {
-    return null;
-  }
+export function sameOriginMutations(appOrigin?: string): RequestHandler {
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const origin = req.headers.origin;
+    const expectedOrigin = appOrigin ?? `${req.protocol}://${req.get("host")}`;
+    const foreign = origin !== undefined && origin !== expectedOrigin;
+    if (req.method !== "GET" && (req.get("X-Rupiya-Request") !== "1" || foreign))
+      throw new Problem(403, "Reload Rupiya and retry.");
+    next();
+  };
 }
 
-const perMinute = (limit: number) =>
+export const requestLimit = (limit: number, windowMs: number) =>
   rateLimit({
-    windowMs: 60_000,
+    windowMs,
     limit,
     standardHeaders: "draft-7",
     legacyHeaders: false,
   });
-
-export const apiLimit = () => perMinute(180);
-/** Creating demo shops is the one expensive, unauthenticated action. */
-export const sessionLimit = () => perMinute(20);

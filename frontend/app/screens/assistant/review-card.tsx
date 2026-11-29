@@ -16,7 +16,7 @@ import { balanceLabel } from "../../lib/describe";
 
 const SOURCE_NOTE: Record<Proposal["source"], string> = {
   parser: "Read from your words by Rupiya’s built-in phrase rules, not by an AI model.",
-  ai: "Read from your words by an AI model (Anthropic Claude), which can make mistakes. Check every name and amount.",
+  ai: "Read from your words by an AI model (Groq), which can make mistakes. Check every name and amount.",
   manual: "Entered by hand.",
 };
 
