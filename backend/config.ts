@@ -42,6 +42,15 @@ export function parseConfig(
   values: Record<string, string | undefined>,
   useLocalDatabase: boolean,
 ) {
+  if (values.RENDER === "true") {
+    const missing = ["APP_ORIGIN", "DATABASE_URL"].filter(name => !values[name]?.trim());
+    if (missing.length) {
+      throw new Error("Missing Render environment settings: " + missing.join(", "));
+    }
+    if (useLocalDatabase || values.RUPIYA_LOCAL_DB?.trim()) {
+      throw new Error("Use the linked PostgreSQL database on Render. Remove RUPIYA_LOCAL_DB and --local.");
+    }
+  }
   const result = environment.safeParse(values);
   if (!result.success) {
     const names = result.error.issues.map((issue) => issue.path.join("."));

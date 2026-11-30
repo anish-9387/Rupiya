@@ -8,16 +8,111 @@ Everything in it is sample data. Each browser gets its own fictional shop, seede
 
 ## Deploy the hosted demo
 
-Use the repository root for both projects. Vercel serves the static frontend and forwards `/api/*` to the Express service on Render. The browser keeps a first-party, HTTP-only session cookie on the Vercel domain. Render runs the migrations before reporting ready and seeds an isolated demo shop when a browser starts a session.
+Use the same Git commit and repository root for both projects. The browser calls `/api/*` on Vercel. Vercel forwards those requests to Render, so the browser keeps its secure, HTTP-only session cookie on the frontend domain. Render stores the ledger in managed PostgreSQL and applies migrations on startup.
 
-1. Choose the stable production domain for the Vercel project. Use its exact HTTPS origin, without a path or trailing slash, as `APP_ORIGIN` when creating the Render Blueprint. If Vercel assigns a different domain, update this setting on Render before testing transactions.
-2. In Render, create a **Blueprint** from the branch containing the root `render.yaml`. It creates a Node web service and managed PostgreSQL in Singapore. The Blueprint connects them using the database's internal URL and supplies `npm run start:api`. Render assigns the listening port. Wait for `/api/ready` to return `{"ready":true}` and copy the service's actual HTTPS origin.
-3. Import the same branch into Vercel. Use the **Other** framework preset, repository root, Node 22.x, and the commands from `vercel.json`. Leave the Output Directory override disabled. Set **`RENDER_API_ORIGIN`** in the Production build environment to the Render service origin, without a trailing slash. Deploy or redeploy after changing this value. The build packages only the exported frontend and routing configuration.
-4. Open the Vercel production URL. Check `/api/ready` through that domain, then open the voice assistant, load Ayush's sample, review, and confirm. Reload the khata and verify **₹400**. Use this stable URL for judges. For an interactive preview on another domain, point that preview at a separate Render service configured with its exact origin.
+### 1. Prepare the release
 
-The hosted demo works without Groq. To enable it, add `GROQ_API_KEY` in the **Render web service** environment and restart that service. Keep database credentials there too. The Vercel build needs only the public backend origin. Render's free web service can take time to wake up, and its free PostgreSQL database expires after 30 days. Schedule the judging demo within that window or choose a longer-lived database plan. [Render free-instance limits](https://render.com/docs/free)
+Commit the deployment changes to your release branch and push it to the public GitHub repository. Keep the real `.env` ignored. Both providers need `package.json`, the lockfile, `shared/`, and the deployment manifests at the repository root. The steps below assume the production branch is `main`.
 
-The routing manifest uses Vercel's Build Output API, and the database binding uses Render's Blueprint format. [Vercel build output](https://vercel.com/docs/build-output-api/configuration) · [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+### 2. Create the Render backend and database
+
+1. In Render, select **New → Blueprint**, connect `anish-9387/Rupiya`, select the release branch and use `render.yaml` from the root.
+2. Enter **`APP_ORIGIN`** when prompted. Use your stable Vercel production origin if known. If this is the first deploy and the domain is unknown, enter `https://setup.invalid` temporarily. The API can start and pass its database readiness check while you set up Vercel. Replace this value in step 4.
+3. Review and apply the Blueprint. It creates the `rupiya-api` **Node web service** and `rupiya-ledger` **PostgreSQL 16** database on free plans in **Singapore**. The database permits internal connections and has an empty external IP allowlist.
+4. For optional Groq interpretation, open **rupiya-api → Environment**, add `GROQ_API_KEY` as a secret, and save and deploy the change. The key-free voice demo works with the built-in parser.
+5. Copy the API's actual public HTTPS origin from its Render dashboard. Visit `/api/ready` on it and expect `{"ready":true}`. The API-only service has no home page. A 404 at its root is expected.
+
+| Render web service setting | Value |
+| --- | --- |
+| Root directory | Leave blank (repository root) |
+| Runtime / Node version | Node / 22 |
+| Build command | `npm ci --omit=dev` |
+| Start command | `npm run start:api` |
+| Health check path | `/api/ready` |
+| Pre-deploy command | Leave blank. Startup runs migrations. |
+
+The free service can take time to wake up. Free Render PostgreSQL expires 30 days after creation. Choose the database plan and creation date to cover judging. [Render Blueprint reference](https://render.com/docs/blueprint-spec) · [Free-instance limits](https://render.com/docs/free)
+
+### 3. Create the Vercel frontend
+
+1. In Vercel, select **Add New → Project**, import the same repository, and select the release branch as the production branch.
+2. Use the settings below. Choose **Other** because Rupiya builds a static Next.js export and packages the routing manifest for Vercel itself.
+3. Add **`RENDER_API_ORIGIN`** to the **Production** environment. Paste the API origin from step 2, for example `https://your-api.onrender.com`. Use just the origin, without `/api`, a trailing slash, credentials or a query string.
+4. Deploy and copy the stable domain under **Project → Settings → Domains**, such as `https://your-project.vercel.app`. A commit-specific deployment URL has a different origin.
+
+| Vercel project setting | Value |
+| --- | --- |
+| Root directory | Repository root (`.`) |
+| Framework preset | **Other** |
+| Node.js version | **22.x** |
+| Install command | `npm ci --include=dev` (from `vercel.json`) |
+| Build command | `npm run build:vercel` (from `vercel.json`) |
+| Output directory | Leave the override **off**. The build emits `.vercel/output`. |
+| Production environment variable | `RENDER_API_ORIGIN` = actual Render HTTPS origin |
+| Public access | Verify the production URL opens for a signed-out reviewer. |
+
+Redeploy Vercel after changing its API origin, because the rewrite is generated at build time. For interactive branch previews, supply a Preview-scoped API origin pointing to a separate backend configured for the exact preview frontend origin. [Vercel Build Output API](https://vercel.com/docs/build-output-api) · [Vercel environment variables](https://vercel.com/docs/environment-variables)
+
+### 4. Connect the production domain and verify
+
+Set `APP_ORIGIN` on the Render web service to the exact Vercel production HTTPS origin from step 3, without a trailing slash. Save and deploy the change. After attaching a custom domain, repeat this step for the domain merchants will actually use.
+
+1. Open `/api/ready` **on Vercel**. A ready response there verifies the frontend rewrite can reach Render and the migrated database.
+2. Open Vercel's home page in a fresh private window. Use the Hindi/Hinglish Ayush example: ₹500 initially owed, ₹200 paid by UPI and ₹100 bought on credit. Review, confirm, reload the same tab, and verify **₹400** in Ayush's khata.
+3. Check `/api/capabilities` on Vercel. An `ai` value of `null` means key-free mode. An interpreter name indicates Groq is configured. Only a successful interpretation exercises the live provider.
+4. Submit the stable public Vercel URL and public source repository. Check **Hackathon Docker demo** in GitHub Actions for the submitted commit. This is independent of the hosted deployment.
+
+### Complete environment reference
+
+**Vercel only needs `RENDER_API_ORIGIN`.** The following variables belong to Render or local development. A fresh Render Blueprint needs one typed value, `APP_ORIGIN`; the database connection and service settings are supplied automatically. Add your private Groq key only if desired.
+
+| Render variable | Value / source | Set by |
+| --- | --- | --- |
+| `APP_ORIGIN` | Exact production Vercel HTTPS origin | You |
+| `GROQ_API_KEY` | Private Groq key, or leave unset for the core demo | You, optional |
+| `DATABASE_URL` | Internal connection string from `rupiya-ledger` | Blueprint database binding |
+| `NODE_VERSION` / `NODE_ENV` | `22` / `production` | Blueprint |
+| `RUPIYA_BIND` | `0.0.0.0` | Blueprint |
+| `COOKIE_SECURE` / `TRUST_PROXY_HOPS` | `true` / `1` | Blueprint |
+| `PORT` / `RENDER` | Render-assigned port / `true` | Render platform |
+
+These app defaults are loaded from the tracked `.env.example`. Set a Render environment override only when you need a different value.
+
+| Optional Render override | Default | Purpose |
+| --- | --- | --- |
+| `SESSION_DAYS` | `30` | Session lifetime in days |
+| `RATE_WINDOW_MS` | `60000` | Rate-limit window in milliseconds |
+| `API_RATE_LIMIT` | `180` | API requests per window per limiter key |
+| `SESSION_RATE_LIMIT` | `20` | Session endpoint requests per window per limiter key |
+| `JSON_BODY_LIMIT_BYTES` | `163840` | JSON request size limit |
+| `SHUTDOWN_TIMEOUT_MS` | `5000` | Grace period for in-flight requests |
+| `DB_CONNECT_TIMEOUT_MS` | `5000` | PostgreSQL connection timeout |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Model supporting strict structured outputs |
+| `GROQ_ENDPOINT` | `https://api.groq.com/openai/v1/chat/completions` | Groq API endpoint |
+| `GROQ_TIMEOUT_MS` | `20000` | Interpreter request timeout |
+| `GROQ_MAX_COMPLETION_TOKENS` | `4096` | Model output token budget |
+
+The remaining settings are for local or Compose operation. Leave these out of both hosting dashboards when using the Blueprint.
+
+| Local variable | Default / behavior |
+| --- | --- |
+| `PORT` / `RUPIYA_BIND` | `3000` / `127.0.0.1` for local access |
+| `CONTAINER_BIND` | `0.0.0.0` for the Compose app container |
+| `LOCAL_DB_DIRECTORY` | `.local/ledger` for the local embedded demo |
+| `RUPIYA_LOCAL_DB` | Empty; an explicit embedded directory is supported locally |
+| `PGHOST` / `PGPORT` | `127.0.0.1` / `5432`; Compose uses its internal `db` hostname |
+| `PGDATABASE` / `PGUSER` | `rupiya` / `rupiya` |
+| `POSTGRES_PASSWORD` / `PGPASSWORD` | Local demo password from `.env.example`; optional `PGPASSWORD` overrides it |
+
+### Common deployment failures
+
+| Symptom | Check |
+| --- | --- |
+| Vercel build asks for `RENDER_API_ORIGIN` | Add it to the environment being built and redeploy. |
+| Render is ready, but Vercel's `/api/ready` fails | Check the Render origin used by the Vercel build. Allow time for a cold start. |
+| Readiness works but a session or save returns 403 | Open the stable frontend URL and compare the browser's origin with Render's `APP_ORIGIN`. Redeploy Render after correcting it. |
+| Render reports missing `DATABASE_URL` or cannot connect | Check the Blueprint's internal database binding, database status, region, and free-plan expiry. |
+| A deployment opens for you but asks judges to sign in | Check Vercel production deployment protection and use the stable production URL. |
 
 ## Hackathon submission
 
@@ -140,7 +235,7 @@ Two different numbers are shown and must not be confused: the percentage under t
 
 ## Known limitations
 
-- **Docker launch not verified in this change.** The machine this was developed on has no Docker, so `docker compose up --build` could not be run here. Everything else in the Verification section below was run. Please run the Compose command once on a Docker machine before relying on it.
+- The public Docker workflow passed its key-free clean start, confirmation and volume-persistence checks on commit `6de15eb`. Verify the same job on the final submission commit. [Passing GitHub Actions run](https://github.com/anish-9387/Rupiya/actions/runs/46397172907)
 - Speech recognition and read-back come from the browser. Chrome and Edge support listening; Firefox does not, and the assistant falls back to typing. Recognition quality for any language or accent is the browser's and is not promised. The browser may send audio to its own speech service.
 - All 11 listed languages have key-free payment coverage. Regional templates cover cash and UPI receipts, credit purchases, cash sales and expenses, and today?s collections. They accept native digits and a limited vocabulary of number words. Free-form phrasing can use the optional Groq interpreter.
 - Selecting a listening language also selects its read-back language. Proposals, saved balances and common clarification prompts use the selected language when a matching device voice exists. Other free-form server messages use English. Missing recognition or playback is reported in the assistant.
@@ -215,6 +310,8 @@ Run `npm test` for recording, read-back, clarification and confirmed-payment che
 
 ## Verification
 
+The latest local deployment checks passed on 30 November 2026: 200 tests, lint, TypeScript, and the Vercel production packaging command. The generated site contained its HTML entry point and the expected test upstream route. Live Vercel and Render URLs still require verification after account deployment.
+
 Deployment checks run on Windows on 29 November 2026:
 
 - `npm run lint`, `npm run typecheck` and `npm run build` pass.
@@ -228,5 +325,5 @@ Earlier prototype verification:
 
 Not verified:
 
-- `docker compose up --build`, container restart and volume persistence (no Docker on the development machine).
+- A fresh Docker run for unpushed changes on this development machine. GitHub Actions tests each pushed revision.
 - A real microphone and audible read-back on a physical device.

@@ -10,6 +10,20 @@ import { withAiFallback } from "../backend/parsing/with-ai-fallback";
 const defaults = parseEnv(readFileSync(".env.example", "utf8"));
 
 describe("runtime configuration", () => {
+  it("identifies missing hosted bindings before connecting to a database", () => {
+    expect(() => parseConfig({ ...defaults, RENDER: "true" }, false))
+      .toThrow("APP_ORIGIN, DATABASE_URL");
+  });
+
+  it("uses the managed database on Render and rejects an embedded directory", () => {
+    const values = {
+      ...defaults, RENDER: "true", APP_ORIGIN: "https://shop.example",
+      DATABASE_URL: "postgresql://db.internal/ledger",
+    };
+    expect(parseConfig(values, false).database.connectionString).toBe(values.DATABASE_URL);
+    expect(() => parseConfig({ ...values, RUPIYA_LOCAL_DB: ".local/ledger" }, false))
+      .toThrow("linked PostgreSQL");
+  });
   it("opens the embedded demo with local rules and no credentials", () => {
     const config = parseConfig(defaults, true);
     expect(config.groq).toBeNull();
