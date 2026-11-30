@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { GroqConfig } from "../config";
+import { checkSpokenAmount, gujaratiNumberGuide } from "./amount-check";
 import type { Interpreter } from "./interpreter";
 import { extractionPrompt, intentFromModel, modelOutput } from "./model-output";
 
@@ -26,6 +27,12 @@ const responseFormat = {
   },
 };
 
+export class GroqHttpError extends Error {
+  constructor(readonly status: number, readonly retryAfter: string | null) {
+    super("Groq request failed with status " + status);
+  }
+}
+
 export function groqInterpreter(
   config: GroqConfig,
   request: typeof fetch = fetch,
@@ -33,7 +40,13 @@ export function groqInterpreter(
   return {
     name: "Groq (" + config.model + ")",
     usesAi: true,
-    async interpret(transcript) {
+    async interpret(transcript, language) {
+      let prompt = language
+        ? extractionPrompt + "\nThe selected recognition locale is " + language + ". Allow code-switching."
+        : extractionPrompt;
+      if (/\p{Script=Gujarati}/u.test(transcript)) {
+        prompt += "\nGujarati rupee number words: " + gujaratiNumberGuide + ".";
+      }
       const response = await request(config.endpoint, {
         method: "POST",
         redirect: "error",
@@ -46,7 +59,7 @@ export function groqInterpreter(
           model: config.model,
           max_completion_tokens: config.maxCompletionTokens,
           messages: [
-            { role: "system", content: extractionPrompt },
+            { role: "system", content: prompt },
             { role: "user", content: transcript },
           ],
           response_format: responseFormat,
@@ -54,7 +67,7 @@ export function groqInterpreter(
       });
 
       if (!response.ok)
-        throw new Error("Groq request failed with status " + response.status);
+        throw new GroqHttpError(response.status, response.headers.get("retry-after"));
       const result = completion.parse(await response.json());
       const choice = result.choices[0];
       if (choice.message.refusal || choice.finish_reason === "content_filter") {
@@ -65,7 +78,7 @@ export function groqInterpreter(
       }
 
       const output = modelOutput.parse(JSON.parse(choice.message.content));
-      return intentFromModel(output);
+      return checkSpokenAmount(intentFromModel(output), transcript);
     },
   };
 }

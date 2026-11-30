@@ -19,10 +19,10 @@ import type {
   ProposalRequest,
   Review,
 } from "../../../../shared/contracts";
-import { toLatin } from "../../../../shared/devanagari";
+import { reviewSpeech, savedSpeech } from "../../lib/readback";
 import { rupees } from "../../../../shared/money";
 import { api, errorMessage, isOffline } from "../../lib/api";
-import { balanceLabel, describe } from "../../lib/describe";
+import { balanceLabel } from "../../lib/describe";
 import type { Settings } from "../../lib/settings";
 import {
   canListen,
@@ -33,7 +33,7 @@ import {
   type Listening,
   type ListenProblem,
 } from "../../lib/speech";
-import { spokenLanguage, understandingGap } from "../../lib/languages";
+import { spokenLanguage, exampleFor, transcriptFor } from "../../lib/languages";
 import type { Go } from "../../lib/navigation";
 import {
   clearDraft,
@@ -61,8 +61,6 @@ type Status =
   | "Failed"
   | "Pending sync";
 
-const EXAMPLE =
-  "Ayush ka 500 rupaye baaki tha, aaj 200 UPI se diya aur 100 ka samaan udhaar le gaya.";
 const SLOW_RATE = 0.6;
 
 const LISTEN_PROBLEMS: Record<ListenProblem, string> = {
@@ -71,15 +69,10 @@ const LISTEN_PROBLEMS: Record<ListenProblem, string> = {
   silence: "I could not hear anything. Move closer and try again, or type below.",
   offline:
     "Speech recognition needs a connection in this browser. Type below instead.",
+  language: "Your browser cannot recognize this language. Type the words below, or try a different speech service in your browser.",
   failed: "Listening stopped unexpectedly. Try again, or type below.",
 };
 
-const spokenFor = (review: Review, book: Book) =>
-  "proposal" in review
-    ? describe(review.proposal, book.customers)
-    : "question" in review
-      ? review.question
-      : review.answer;
 
 /** Built from the book the server returned, not from the proposal. */
 function savedMessage(proposal: Proposal, book: Book) {
@@ -157,19 +150,22 @@ export function Assistant({
     setText(value);
   }
 
-  function readAloud(message: string, then: Status, rate = settings.rate) {
-    const outcome = say(message, { language: settings.language, rate }, () =>
-      setStatus(then),
-    );
+  function readAloud(message: { text: string; language: string }, then: Status, rate = settings.rate) {
+    const outcome = say(message.text, { language: message.language, rate }, () => setStatus(then), () => {
+      setStatus(then);
+      setError("The device could not play the read-back. Review the displayed details or try another installed voice.");
+    });
     setStatus(outcome === "speaking" ? "Speaking" : then);
     if (outcome === "no-voice")
       setError(
         "This device has no read-back voice for the chosen language. Read the details below, or pick another language in Settings.",
       );
+    if (outcome === "unsupported")
+      setError("Speech playback is unavailable. Review the displayed details.");
   }
 
   /** Moves to `status`, speaking the message first if read-back is on. */
-  function announce(message: string, status: Status) {
+  function announce(message: { text: string; language: string }, status: Status) {
     if (settings.readback) readAloud(message, status);
     else setStatus(status);
   }
@@ -180,9 +176,9 @@ export function Assistant({
     setConfidence(null);
     listening.current = listen(settings.listen, {
       // Hindi arrives in Devanagari; show it as Hinglish in Latin letters.
-      partial: (words) => setText(toLatin(words)),
+      partial: (words) => setText(transcriptFor(words, settings.listen)),
       heard(heardWords, heardConfidence) {
-        const transcript = toLatin(heardWords);
+        const transcript = transcriptFor(heardWords, settings.listen);
         setText(transcript);
         setConfidence(heardConfidence);
         // Proposing is safe to do straight away: it never saves anything.
@@ -209,10 +205,10 @@ export function Assistant({
     setReview(null);
     setStatus("Processing");
     try {
-      const result = await api<Review>("proposals", request);
+      const result = await api<Review>("proposals", { ...request, language: spokenLanguage(settings.listen).code });
       setReview(result);
       announce(
-        spokenFor(result, book),
+        reviewSpeech(result, book, settings.language),
         "proposal" in result ? "Awaiting confirmation" : "Draft",
       );
     } catch (e) {
@@ -261,7 +257,7 @@ export function Assistant({
       setReview(null);
       const message = savedMessage(confirmed, result.book);
       setSaved(message);
-      announce(message, "Saved");
+      announce(savedSpeech(confirmed.customer, result.book, message, settings.language), "Saved");
     } catch (e) {
       setStatus(isOffline(e) ? "Pending sync" : "Failed");
       setError(
@@ -284,7 +280,7 @@ export function Assistant({
   }
 
   const isListening = status === "Listening";
-  const gap = understandingGap(settings.listen, ai);
+  const example = exampleFor(settings.listen);
   return (
     <section className="panel assistant">
       <div className="sectionhead">
@@ -299,7 +295,7 @@ export function Assistant({
             ? `Tap the microphone and speak in ${spokenLanguage(settings.listen).label}; change this in Settings. The microphone is used only to turn your words into text. Your browser may send the audio to its speech service; Rupiya never receives or stores a recording.`
             : "This browser cannot listen. Type your words below instead; everything else works the same."}
         </p>
-        {gap && <p className="notice">{gap}</p>}
+        {ai && <small>Groq can interpret submitted phrases outside the built-in rules.</small>}
         <div className="actions">
           {supported && (
             <button
@@ -337,6 +333,8 @@ export function Assistant({
         )}
         <textarea
           id="transcript"
+          dir="auto"
+          lang={settings.listen}
           maxLength={2000}
           readOnly={isListening}
           value={text}
@@ -344,7 +342,7 @@ export function Assistant({
             setConfidence(null);
             edit(e.target.value);
           }}
-          placeholder="Ramesh ne 300 cash diye."
+          placeholder={example}
         />
         {confidence !== null && (
           <small>
@@ -353,7 +351,7 @@ export function Assistant({
           </small>
         )}
         {!manual && (
-          <button className="text" onClick={() => edit(EXAMPLE)}>
+          <button className="text" onClick={() => edit(example)}>
             Use Ayush’s sample transaction
           </button>
         )}
@@ -400,7 +398,7 @@ export function Assistant({
             onConfirm={confirm}
             onReplay={(pace) =>
               readAloud(
-                spokenFor(review, book),
+                reviewSpeech(review, book, settings.language),
                 "Awaiting confirmation",
                 pace === "slow" ? SLOW_RATE : settings.rate,
               )

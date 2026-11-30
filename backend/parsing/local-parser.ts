@@ -24,6 +24,7 @@
 import type { Method } from "../../shared/contracts";
 import { parseMoney } from "../../shared/money";
 import { romanize } from "../../shared/devanagari";
+import { regionalIntent } from "./regional-parser";
 import type {
   Intent,
   Interpreter,
@@ -322,7 +323,11 @@ function unknownWords(tokens: string[]) {
 export const localParser: Interpreter = {
   name: "Rupiya’s built-in phrase rules",
   usesAi: false,
-  interpret(transcript): Intent {
+  interpret(transcript, language): Intent {
+    const regional = regionalIntent(transcript, language);
+    if (regional) return regional;
+    if (language && language !== "hi-IN" && language !== "en-IN" && /[^\x00-\x7f]/u.test(transcript))
+      return { intent: "unclear", unknown: [] };
     const { text, origins } = romanize(transcript);
     const tokens = tokenize(text);
     const phrase = tokens.filter((token) => token !== BREAK).join(" ");

@@ -11,11 +11,11 @@ export function withAiFallback(
   return {
     name: `${rules.name}, then ${ai.name}`,
     usesAi: true,
-    async interpret(transcript) {
-      const first = await rules.interpret(transcript);
+    async interpret(transcript, language) {
+      const first = await rules.interpret(transcript, language);
       if (first.intent !== "unclear") return first;
       try {
-        return await ai.interpret(transcript);
+        return await ai.interpret(transcript, language);
       } catch {
         return { ...first, reason: "ai-unavailable" };
       }

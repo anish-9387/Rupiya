@@ -14,6 +14,7 @@
  * an Intent, validated by exactly the same code afterwards.
  */
 import type { Kind, Method } from "../../shared/contracts";
+import type { SpokenLocale } from "../../shared/spoken-locales";
 
 /** A ledger line as heard. `paise`/`method` are null when not clearly said. */
 export type PartialEntry = {
@@ -55,5 +56,5 @@ export interface Interpreter {
   readonly name: string;
   /** True when transcripts may be sent to an external AI service. */
   readonly usesAi: boolean;
-  interpret(transcript: string): Intent | Promise<Intent>;
+  interpret(transcript: string, language?: SpokenLocale): Intent | Promise<Intent>;
 }

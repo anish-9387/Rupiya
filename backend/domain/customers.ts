@@ -8,8 +8,9 @@ import type { Customer } from "../../shared/contracts";
 /** Lower-cased, letters only, doubled letters collapsed ("Aayush" → "ayush"). */
 const fold = (name: string) =>
   name
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, "")
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "")
     .replace(/(.)\1+/gu, "$1");
 
 function editDistance(a: string, b: string) {

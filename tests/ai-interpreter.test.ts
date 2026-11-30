@@ -135,7 +135,7 @@ describe("rules first, AI only when the rules give up", () => {
 
   it("asks the AI about sentences the rules could not read", async () => {
     const both = withAiFallback(localParser, ai(tamilPayment));
-    expect(await both.interpret("ரமேஷ் 300 ரூபாய் பணமாக கொடுத்தார்")).toBe(
+    expect(await both.interpret("ரமேஷ் இன்று முந்நூறு ரூபாயைப் பணமாகச் செலுத்தினார்")).toBe(
       tamilPayment,
     );
   });

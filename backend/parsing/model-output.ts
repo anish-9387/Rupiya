@@ -35,6 +35,7 @@ Rules:
 - amount_rupees: the amount in rupees as digits, e.g. "300" or "120.50". Convert spoken number words in any language to digits only when they state an exact amount.
 - method: "cash" or "upi" only if stated. credit entries always have method null.
 - customer_name: the customer's name as spoken, written in Latin letters (transliterate if needed), without honorifics such as ji, bhai, sir, anna, didi or bhaiya. null if no customer was named.
+- Return the base customer name without grammatical case endings: for example, Gujarati "આયુષે" and Marathi "आयुषने" both name Ayush. A payment towards a debt is a payment, not another credit purchase.
 - stated_balance_rupees: only if the speaker said what the customer owed before this, e.g. "500 was pending".
 - date: "yesterday" if they said it happened yesterday, "today" if they said today, otherwise null.
 - One sentence is about at most one customer. If several customers are mentioned, use kind "unclear".

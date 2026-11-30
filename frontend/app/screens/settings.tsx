@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { DELETE_PHRASE } from "../../../shared/contracts";
 import { api, errorMessage } from "../lib/api";
 import { download } from "../lib/browser";
-import { SPOKEN_LANGUAGES, understandingGap } from "../lib/languages";
+import { SPOKEN_LANGUAGES } from "../lib/languages";
 import type { Settings as Preferences } from "../lib/settings";
-import { canListen, watchVoiceLanguages } from "../lib/speech";
+import { canListen, sameLanguage, watchVoiceLanguages } from "../lib/speech";
 
 export function Settings({
   settings,
@@ -53,9 +53,8 @@ export function Settings({
 
   // Only languages this device reports a voice for are offered.
   const languages = [...new Set([settings.language, ...voices])];
-  const canSpeak = voices.includes(settings.language);
+  const canSpeak = voices.some(voice => sameLanguage(voice, settings.language));
 
-  const gap = understandingGap(settings.listen, ai);
 
   return (
     <section className="panel">
@@ -64,12 +63,11 @@ export function Settings({
         Language you speak
         <select
           value={settings.listen}
-          onChange={(e) => set({ listen: e.target.value })}
+          onChange={(e) => set({ listen: e.target.value, language: e.target.value })}
         >
           {SPOKEN_LANGUAGES.map((language) => (
             <option key={language.code} value={language.code}>
               {language.label}
-              {!language.rules && !ai ? " (needs AI interpreter)" : ""}
             </option>
           ))}
         </select>
@@ -79,7 +77,6 @@ export function Settings({
           ? "Your browser turns speech into text, and how well it follows a language or accent depends on the browser. Rupiya cannot check this in advance. You can always correct the words before reviewing."
           : "This browser cannot listen, so the assistant uses typing."}
       </small>
-      {gap && <p className="notice">{gap}</p>}
       <label>
         Read-back voice
         <select
@@ -93,7 +90,7 @@ export function Settings({
       </label>
       <small>
         {voices.length
-          ? "Voices installed on this device. Proposals are read back in English. "
+          ? "Voices installed on this device. Proposals are read back in the selected language when a matching voice is installed. "
           : "This device reports no read-back voices. "}
         {voices.length > 0 &&
           !canSpeak &&
@@ -134,8 +131,7 @@ export function Settings({
       <hr />
       <h2>How Rupiya understands you</h2>
       <p>
-        Built-in phrase rules on this server read Hindi (Devanagari or Roman
-        letters) and English. They ask when unsure and never guess.
+        All listed languages have local ledger phrases. Open the assistant for a sample in your selected language.
       </p>
       {ai ? (
         <p>

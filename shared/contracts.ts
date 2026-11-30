@@ -3,6 +3,7 @@
  * server validates, and the response shapes the screens render.
  */
 import { z } from "zod";
+import { spokenLocales } from "./spoken-locales";
 import { MAX_PAISE } from "./money";
 
 const uuid = z.string().uuid();
@@ -56,6 +57,7 @@ export const manualSchema = z
 export const proposalRequest = z
   .object({
     transcript: z.string().trim().min(1).max(2000),
+    language: z.enum(spokenLocales).optional(),
     selected: uuid.optional(),
     answers: z.array(answerSchema).max(16).optional(),
     manual: manualSchema.optional(),

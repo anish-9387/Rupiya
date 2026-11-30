@@ -38,12 +38,13 @@ export const PAUSE_TO_FINISH_MS = 2500;
 /** A safety stop, so a noisy shop cannot keep the microphone open. */
 const LONGEST_MS = 45_000;
 
-export type ListenProblem = "denied" | "silence" | "offline" | "failed";
+export type ListenProblem = "denied" | "silence" | "offline" | "language" | "failed";
 const PROBLEMS: Record<string, ListenProblem | null> = {
   "not-allowed": "denied",
   "service-not-allowed": "denied",
   "no-speech": "silence",
   network: "offline",
+  "language-not-supported": "language",
   aborted: null, // the merchant stopped it; not a problem
 };
 
@@ -88,9 +89,10 @@ export function listen(
   const longest = setTimeout(() => recognition.stop(), LONGEST_MS);
 
   let ended = false;
+  let failed = false;
   recognition.onresult = (e) => {
     // Words arriving after the session ended must not overwrite the draft.
-    if (ended) return;
+    if (ended || failed) return;
     // In continuous mode the list holds the whole session so far.
     finished = [];
     pending = [];
@@ -112,6 +114,9 @@ export function listen(
   };
   recognition.onerror = (e) => {
     const problem = e.error in PROBLEMS ? PROBLEMS[e.error] : "failed";
+    failed = true;
+    clearTimeout(pause);
+    clearTimeout(longest);
     if (problem) on.problem(problem);
   };
   recognition.onend = () => {
@@ -121,7 +126,7 @@ export function listen(
     clearTimeout(longest);
     // Words still pending when stopped are kept: the merchant reviews them.
     const words = tidy([...finished, ...pending]);
-    if (words) on.heard(words, pending.length ? null : confidence);
+    if (words && !failed) on.heard(words, pending.length ? null : confidence);
     on.end();
   };
   try {
@@ -157,8 +162,8 @@ export function watchVoiceLanguages(onChange: (languages: string[]) => void) {
   return () => synth?.removeEventListener("voiceschanged", update);
 }
 
-const sameLanguage = (a: string, b: string) =>
-  a.toLowerCase().split("-")[0] === b.toLowerCase().split("-")[0];
+export const sameLanguage = (a: string, b: string) =>
+  a.toLowerCase().split(/[-_]/)[0] === b.toLowerCase().split(/[-_]/)[0];
 
 /**
  * The line being spoken. Holding it stops the browser garbage-collecting it
@@ -176,6 +181,7 @@ export function say(
   text: string,
   { language, rate }: { language: string; rate: number },
   done: () => void,
+  failed: () => void = done,
 ): "speaking" | "no-voice" | "unsupported" {
   const synth = synthesis();
   if (!synth) return "unsupported";
@@ -184,21 +190,21 @@ export function say(
     const voice =
       voices.find((v) => v.lang.toLowerCase() === language.toLowerCase()) ??
       voices.find((v) => sameLanguage(v.lang, language));
-    // An empty list means voices are still loading; let the browser choose.
-    if (voices.length && !voice) return "no-voice";
+    // With no reported voice, the device cannot confirm a matching locale.
+    if (!voice) return "no-voice";
 
     synth.cancel();
     const line = new SpeechSynthesisUtterance(text);
     if (voice) line.voice = voice;
     line.lang = language;
     line.rate = rate;
-    const finished = () => {
+    const finished = (notify: () => void) => {
       if (speaking !== line) return; // hushed, or replaced by a newer line
       speaking = null;
-      done();
+      notify();
     };
-    line.onend = finished;
-    line.onerror = finished;
+    line.onend = () => finished(done);
+    line.onerror = () => finished(failed);
     speaking = line;
     synth.speak(line);
     return "speaking";

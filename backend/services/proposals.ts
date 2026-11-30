@@ -50,7 +50,7 @@ export async function propose(
       date: null,
     };
   } else {
-    const intent = await interpreter.interpret(input.transcript);
+    const intent = await interpreter.interpret(input.transcript, input.language);
     if (intent.intent === "unclear")
       return rephrase(intent.unknown, intent.reason);
     if (intent.intent === "query")

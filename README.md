@@ -88,11 +88,11 @@ Two interpreters can read the transcript:
 | | Built-in phrase rules | AI interpreter (optional) |
 | --- | --- | --- |
 | Needs | Nothing | `GROQ_API_KEY` on the server |
-| Languages | Hindi in Devanagari or Roman letters, English, Hinglish | Any language the browser can transcribe |
+| Languages | Hindi, English/Hinglish, and regional ledger templates for the other nine listed languages | Any language the browser can transcribe |
 | Where words go | Stay on this server | Sent to Groq. The request contains the transcript, which can include spoken names and amounts |
 | When used | Always, first | Only for sentences the rules could not read |
 
-Whichever reads the words, the result goes through the same checks: amounts are re-parsed as integer paise, names are matched against real customers with a question when unsure, missing fields are asked for, and nothing is saved without **Confirm and save**. The proposal says which interpreter read it. If the AI service fails or times out, the merchant is told so and can use manual entry; nothing is guessed. Without a key, choosing a language the rules cannot read shows a notice explaining this before listening.
+Whichever reads the words, the result goes through the same checks: amounts are re-parsed as integer paise, names are matched against real customers with a question when unsure, missing fields are asked for, and nothing is saved without **Confirm and save**. The proposal says which interpreter read it. If the AI service fails or times out, the merchant is told so and can use manual entry; nothing is guessed. Select a language and use the sample in the assistant to try a local phrase. Regional transcripts retain their original script.
 
 ### The built-in rules
 
@@ -142,8 +142,8 @@ Two different numbers are shown and must not be confused: the percentage under t
 
 - **Docker launch not verified in this change.** The machine this was developed on has no Docker, so `docker compose up --build` could not be run here. Everything else in the Verification section below was run. Please run the Compose command once on a Docker machine before relying on it.
 - Speech recognition and read-back come from the browser. Chrome and Edge support listening; Firefox does not, and the assistant falls back to typing. Recognition quality for any language or accent is the browser's and is not promised. The browser may send audio to its own speech service.
-- Without `GROQ_API_KEY`, only Hindi and English are understood; other languages need manual entry. With a key, the AI interpreter has been tested only with a stand-in model here, not against the live API (no key was available).
-- Read-back is in English, in whichever voice is chosen.
+- All 11 listed languages have key-free payment coverage. Regional templates cover cash and UPI receipts, credit purchases, cash sales and expenses, and today?s collections. They accept native digits and a limited vocabulary of number words. Free-form phrasing can use the optional Groq interpreter.
+- Selecting a listening language also selects its read-back language. Proposals, saved balances and common clarification prompts use the selected language when a matching device voice exists. Other free-form server messages use English. Missing recognition or playback is reported in the assistant.
 - Noise suppression and silence detection are whatever the browser's recogniser does. Rupiya adds none of its own.
 - Amounts fully in words (“teen sau”) are asked for again as digits.
 - Customers come from the seed data; there is no screen to add one.
@@ -199,7 +199,7 @@ All paths are under `/api`. Send JSON, and `X-Rupiya-Request: 1` on anything tha
 | `GET /customers/:id` | One customer's khata, oldest first, with the balance after each entry |
 | `GET /transactions` | Entries filtered by `date`, `customer`, `kind`, `method` |
 | `GET /capabilities` | `{"ai": null}`, or the AI interpreter's name when one is configured |
-| `POST /proposals` | Body: `transcript`, and optionally `selected` (customer id), `answers` (replies to questions) or `manual` (form fields). Returns a proposal, one question, or an answer. Writes nothing to the ledger |
+| `POST /proposals` | Body: `transcript`, and optionally `language` (a listed recognition locale), `selected` (customer id), `answers` (replies to questions) or `manual` (form fields). Returns a proposal, one question, or an answer. Writes nothing to the ledger |
 | `POST /proposals/:id/confirm` | Body `{"confirm":"save"}`. Returns the stored entry ids and the refreshed book |
 | `POST /transactions/:id/reverse` | Body `{"confirm":"reverse","reason":"…"}` |
 | `GET /reconciliation` | Statement rows with status, confidence, reason and candidate payments |
@@ -208,6 +208,10 @@ All paths are under `/api`. Send JSON, and `X-Rupiya-Request: 1` on anything tha
 | `POST /reports` | Body `customer`, `kind` (`reminder` or `statement`). Returns draft text |
 | `GET /export` | Everything stored for this shop, including proposals, decisions and audit events |
 | `DELETE /data` | Body `{"confirm":"delete my demo"}` |
+
+## Multilingual verification
+
+Run `npm test` for recording, read-back, clarification and confirmed-payment checks driven by simulated browser speech events. The suite covers every language in the selector. To repeat the live Groq text checks, run `node --import tsx scripts/check-groq-languages.ts` with your server key configured. This submits fictional transactions and uses Groq quota. Pass locale codes to check a subset. On 30 November 2026, all 198 automated tests passed. Headless Edge also completed a confirmed INR 200 payment in each of the 11 languages using simulated recognition and synthesis. The live Groq interpreter passed a fictional free-form payment in every listed language. Physical microphone accuracy and audible playback depend on the device, browser and installed voices.
 
 ## Verification
 
